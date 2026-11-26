@@ -13,8 +13,11 @@ def create_app(config_class: type[Config] = Config) -> Flask:
     migrate.init_app(app, db)
     csrf.init_app(app)
 
-    # Import models so Alembic sees them during `flask db migrate`
+    # Import models so SQLAlchemy and Alembic see them
     from . import models  # noqa: F401
+
+    with app.app_context():
+        db.create_all()
 
     from .auth import auth_bp
     from .main import main_bp
