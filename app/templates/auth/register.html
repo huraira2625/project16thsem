@@ -1,0 +1,28 @@
+﻿{% extends "base.html" %}
+{% block title %}Create Account - Auth Platform{% endblock %}
+{% block content %}
+<div class="max-w-md mx-auto bg-white rounded-2xl border border-slate-200 p-6">
+  <h1 class="text-xl font-semibold mb-5">Create Account</h1>
+  <form method="POST" action="{{ url_for('auth.register') }}" class="space-y-4">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div>
+      <label class="block text-sm font-medium mb-1">Username</label>
+      <input type="text" name="username" required minlength="3" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+    </div>
+    <div>
+      <label class="block text-sm font-medium mb-1">Email Address</label>
+      <input type="email" name="email" required class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+    </div>
+    <div>
+      <label class="block text-sm font-medium mb-1">Password (8+ characters)</label>
+      <input type="password" name="password" required minlength="8" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+    </div>
+    <button type="submit" class="w-full py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-medium">
+      Create Account
+    </button>
+  </form>
+  <p class="mt-5 pt-4 border-t border-slate-200 text-xs text-slate-600">
+    Already registered? <a href="{{ url_for('auth.login') }}" class="text-indigo-600 hover:underline">Sign in</a>
+  </p>
+</div>
+{% endblock %}

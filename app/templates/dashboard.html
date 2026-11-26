@@ -1,0 +1,46 @@
+﻿{% extends "base.html" %}
+{% block title %}Dashboard - Auth Platform{% endblock %}
+{% block content %}
+<div class="space-y-6">
+  <div class="bg-white rounded-2xl border border-slate-200 p-6">
+    <h1 class="text-xl font-semibold">Welcome, {{ user.username }}</h1>
+    <p class="text-sm text-slate-600 mt-1">Email: {{ user.email }}</p>
+    <div class="mt-4 flex flex-wrap gap-4 text-xs text-slate-600">
+      <span class="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+        {% if user.is_verified %}Verified{% else %}Unverified{% endif %}
+      </span>
+      <span class="px-2.5 py-1 rounded-full bg-slate-100 text-slate-700">
+        Last Login: {{ user.last_login_at.strftime("%Y-%m-%d %H:%M UTC") if user.last_login_at else "First session" }}
+      </span>
+    </div>
+  </div>
+
+  <div class="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+    <div class="px-6 py-4 border-b border-slate-200">
+      <h2 class="text-base font-semibold">Recent Login Activity</h2>
+    </div>
+    <div class="overflow-x-auto">
+      <table class="w-full text-left text-sm">
+        <thead class="bg-slate-50 text-slate-500 text-xs uppercase">
+          <tr>
+            <th class="px-6 py-3">Status</th>
+            <th class="px-6 py-3">Timestamp (UTC)</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-200">
+          {% for entry in logs %}
+            <tr>
+              <td class="px-6 py-3 font-medium">{{ entry.status }}</td>
+              <td class="px-6 py-3 text-slate-600">{{ entry.attempt_time.strftime("%Y-%m-%d %H:%M:%S") }}</td>
+            </tr>
+          {% else %}
+            <tr>
+              <td colspan="2" class="px-6 py-4 text-slate-500">No login events recorded yet.</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}
