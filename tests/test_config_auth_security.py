@@ -7,6 +7,7 @@ from app.auth.routes import _safe_next_url
 from app.auth.services import generate_reset_token, verify_reset_token
 from app.config import _normalize_db_url, _required_secret
 from app.extensions import db
+from flask import url_for
 from app.models import User
 
 
@@ -45,9 +46,9 @@ class TestConfigAndAuthSecurity(unittest.TestCase):
 
     def test_protocol_relative_redirect_is_rejected(self):
         with self.app.test_request_context("/"):
-            self.assertEqual(_safe_next_url("//attacker.example"), "/")
-            self.assertEqual(_safe_next_url("https://attacker.example"), "/")
-            self.assertEqual(_safe_next_url("/\\\\attacker.example"), "/")
+            self.assertEqual(_safe_next_url("//attacker.example"), url_for("main.dashboard"))
+            self.assertEqual(_safe_next_url("https://attacker.example"), url_for("main.dashboard"))
+            self.assertEqual(_safe_next_url("/\\\\attacker.example"), url_for("main.dashboard"))
 
     def test_local_relative_redirect_is_allowed(self):
         with self.app.test_request_context("/"):
