@@ -10,12 +10,12 @@ def _serializer() -> URLSafeTimedSerializer:
 
 
 def generate_email_token(email: str) -> str:
-    salt = current_app.config.get("SECURITY_PASSWORD_SALT", "email-verify-salt")
+    salt = current_app.config["SECURITY_PASSWORD_SALT"]
     return _serializer().dumps({"email": email, "purpose": "verify_email"}, salt=salt)
 
 
 def verify_email_token(token: str, max_age: int = 86400) -> str | None:
-    salt = current_app.config.get("SECURITY_PASSWORD_SALT", "email-verify-salt")
+    salt = current_app.config["SECURITY_PASSWORD_SALT"]
     try:
         data = _serializer().loads(token, salt=salt, max_age=max_age)
     except (SignatureExpired, BadSignature):
@@ -26,7 +26,7 @@ def verify_email_token(token: str, max_age: int = 86400) -> str | None:
 
 
 def generate_reset_token(user: User) -> str:
-    salt = f"{current_app.config.get('SECURITY_PASSWORD_SALT', 'email-verify-salt')}:reset"
+    salt = f"{current_app.config['SECURITY_PASSWORD_SALT']}:reset"
     payload = {
         "uid": user.id,
         "ver": user.password_reset_version,
@@ -36,7 +36,7 @@ def generate_reset_token(user: User) -> str:
 
 
 def verify_reset_token(token: str, max_age: int = 3600) -> User | None:
-    salt = f"{current_app.config.get('SECURITY_PASSWORD_SALT', 'email-verify-salt')}:reset"
+    salt = f"{current_app.config['SECURITY_PASSWORD_SALT']}:reset"
     try:
         data = _serializer().loads(token, salt=salt, max_age=max_age)
     except (SignatureExpired, BadSignature):
@@ -51,18 +51,18 @@ def verify_reset_token(token: str, max_age: int = 3600) -> User | None:
 
 
 def send_verification_email(user: User) -> str:
+    """Build a verification URL; delivery must be handled by an email provider."""
     token = generate_email_token(user.email)
     link = url_for("auth.verify_email", token=token, _external=True)
-    print(f"\n[VERIFY EMAIL] {user.email} -> {link}\n", flush=True)
-    current_app.logger.info("Verification link for %s: %s", user.email, link)
+    current_app.logger.info("Verification email URL generated for user_id=%s", user.id)
     return link
 
 
 def send_reset_email(user: User) -> str:
+    """Build a password-reset URL; delivery must be handled by an email provider."""
     token = generate_reset_token(user)
     link = url_for("auth.reset_password", token=token, _external=True)
-    print(f"\n[RESET PASSWORD] {user.email} -> {link}\n", flush=True)
-    current_app.logger.info("Password reset link for %s: %s", user.email, link)
+    current_app.logger.info("Password-reset email URL generated for user_id=%s", user.id)
     return link
 
 
