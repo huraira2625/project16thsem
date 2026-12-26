@@ -1,5 +1,6 @@
 from datetime import datetime, timezone
 from functools import wraps
+from urllib.parse import urlsplit
 from flask import flash, redirect, render_template, request, session, url_for
 from sqlalchemy import or_
 from ..extensions import db
@@ -12,6 +13,17 @@ from .services import (
     verify_email_token,
     verify_reset_token,
 )
+
+
+def _safe_next_url(target: str | None) -> str:
+    """Allow only relative, same-origin paths; reject protocol-relative URLs."""
+    fallback = url_for("main.dashboard")
+    if not target or not target.startswith("/") or target.startswith("//") or "\\" in target:
+        return fallback
+    parsed = urlsplit(target)
+    if parsed.scheme or parsed.netloc:
+        return fallback
+    return target
 
 
 def login_required(view):
@@ -52,7 +64,10 @@ def register():
         db.session.commit()
 
         send_verification_email(user)
-        flash("Account created. Check your email or logs to verify your address.", "success")
+        flash(
+            "Account created. Verification email delivery is not configured yet.",
+            "success",
+        )
         return redirect(url_for("auth.login"))
 
     return render_template("auth/register.html")
@@ -83,7 +98,10 @@ def resend_verification():
         user = User.query.filter_by(email=email).first()
         if user and not user.is_verified:
             send_verification_email(user)
-        flash("If an unverified account exists for that email, a new link was sent.", "info")
+        flash(
+            "If an unverified account exists for that email, a new link was requested.",
+            "info",
+        )
         return redirect(url_for("auth.login"))
     return render_template("auth/resend_verification.html")
 
@@ -115,9 +133,7 @@ def login():
         session.permanent = remember
         record_login_attempt(user, "SUCCESS")
 
-        next_url = request.args.get("next") or url_for("main.dashboard")
-        if not next_url.startswith("/"):
-            next_url = url_for("main.dashboard")
+        next_url = _safe_next_url(request.args.get("next"))
         return redirect(next_url)
 
     return render_template("auth/login.html")
@@ -138,7 +154,7 @@ def forgot_password():
         user = User.query.filter_by(email=email).first()
         if user:
             send_reset_email(user)
-        flash("If an account matches that email, a password reset link was sent.", "info")
+        flash("If an account matches that email, a password reset link was requested.", "info")
         return redirect(url_for("auth.login"))
     return render_template("auth/forgot_password.html")
 
