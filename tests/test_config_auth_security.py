@@ -4,7 +4,7 @@ from unittest.mock import patch
 
 from app import create_app
 from app.auth.routes import _safe_next_url
-from app.auth.services import generate_reset_token, verify_reset_token
+from app.auth.services import generate_reset_token, send_verification_email, verify_reset_token
 from app.config import _normalize_db_url, _required_secret
 from app.extensions import db
 from flask import url_for
@@ -17,6 +17,7 @@ class TestConfigAndAuthSecurity(unittest.TestCase):
             TESTING = True
             SECRET_KEY = "test-secret-key"
             SECURITY_PASSWORD_SALT = "test-password-salt"
+            PUBLIC_APP_URL = "https://trusted.example"
             SQLALCHEMY_DATABASE_URI = "sqlite://"
             SQLALCHEMY_TRACK_MODIFICATIONS = False
             WTF_CSRF_ENABLED = False
@@ -49,6 +50,15 @@ class TestConfigAndAuthSecurity(unittest.TestCase):
             self.assertEqual(_safe_next_url("//attacker.example"), url_for("main.dashboard"))
             self.assertEqual(_safe_next_url("https://attacker.example"), url_for("main.dashboard"))
             self.assertEqual(_safe_next_url("/\\\\attacker.example"), url_for("main.dashboard"))
+
+    def test_email_links_ignore_untrusted_request_host(self):
+        user = User(username="tester", email="tester@example.com")
+        with self.app.test_request_context("/", headers={"Host": "attacker.example"}):
+            with patch("app.auth.services._send_email", return_value=True) as send_email:
+                self.assertTrue(send_verification_email(user))
+                html = send_email.call_args.args[2]
+                self.assertIn("https://trusted.example/", html)
+                self.assertNotIn("attacker.example", html)
 
     def test_local_relative_redirect_is_allowed(self):
         with self.app.test_request_context("/"):
