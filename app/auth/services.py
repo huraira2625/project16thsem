@@ -125,6 +125,8 @@ def _send_email(to_email: str, subject: str, html: str) -> bool:
         headers={
             "Authorization": f"Bearer {api_key}",
             "Content-Type": "application/json",
+            "Accept": "application/json",
+            "User-Agent": "project16thsem/1.0 (transactional email)",
         },
         method="POST",
     )
