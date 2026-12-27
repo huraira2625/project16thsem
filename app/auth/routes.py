@@ -63,11 +63,14 @@ def register():
         db.session.add(user)
         db.session.commit()
 
-        send_verification_email(user)
-        flash(
-            "Account created. Verification email delivery is not configured yet.",
-            "success",
-        )
+        if send_verification_email(user):
+            flash("Account created. Check your email for the verification link.", "success")
+        else:
+            flash(
+                "Account created, but the verification email could not be sent. "
+                "Please try resending it later.",
+                "warning",
+            )
         return redirect(url_for("auth.login"))
 
     return render_template("auth/register.html")
@@ -99,7 +102,8 @@ def resend_verification():
         if user and not user.is_verified:
             send_verification_email(user)
         flash(
-            "If an unverified account exists for that email, a new link was requested.",
+            "If an unverified account exists for that email, a verification email "
+            "has been requested.",
             "info",
         )
         return redirect(url_for("auth.login"))
