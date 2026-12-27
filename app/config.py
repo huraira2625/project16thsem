@@ -44,6 +44,12 @@ class Config:
         "SECURITY_PASSWORD_SALT", "local-development-email-salt-change-me"
     )
 
+    # Email links must use a configured trusted origin, never the incoming Host header.
+    PUBLIC_APP_URL = os.environ.get(
+        "PUBLIC_APP_URL",
+        "https://project16thsem.vercel.app" if _is_vercel() else "http://localhost:5000",
+    ).rstrip("/")
+
     SQLALCHEMY_DATABASE_URI = _normalize_db_url(os.environ.get("DATABASE_URL"))
     SQLALCHEMY_TRACK_MODIFICATIONS = False
     SQLALCHEMY_ENGINE_OPTIONS = {
