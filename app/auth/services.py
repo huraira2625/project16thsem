@@ -57,22 +57,50 @@ def verify_reset_token(token: str, max_age: int = 3600) -> User | None:
 
 
 def _log_resend_rejection(exc: HTTPError) -> None:
-    """Log Resend's diagnostic without exposing recipient addresses or links."""
+    """Log useful Resend error metadata without exposing credentials or message links."""
     try:
-        details = json.loads(exc.read().decode("utf-8", errors="replace"))
-    except (ValueError, OSError):
+        body = exc.read()
+    except OSError:
+        body = b""
+
+    try:
+        details = json.loads(body.decode("utf-8", errors="replace")) if body else {}
+    except (TypeError, ValueError):
         details = {}
 
+    if not isinstance(details, dict):
+        details = {}
+    error_details = details.get("error")
+    if isinstance(error_details, dict):
+        details = {**details, **error_details}
+
     error_name = details.get("name") or details.get("type") or "unknown_error"
-    message = details.get("message") or "No diagnostic message returned."
+    message = details.get("message") or details.get("error_description")
+    if not message:
+        # A non-JSON or empty response is still useful to distinguish in the logs.
+        message = body.decode("utf-8", errors="replace").strip() or "Response body was empty."
+
     # Avoid putting personal addresses, URLs, or long token-like values in logs.
     message = re.sub(r"[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}", "[email]", str(message), flags=re.I)
     message = re.sub(r"https?://\S+", "[url]", message)
     message = re.sub(r"\b[A-Za-z0-9_-]{40,}\b", "[redacted]", message)
+
+    content_type = exc.headers.get("Content-Type", "unknown") if exc.headers else "unknown"
+    request_id = "not provided"
+    if exc.headers:
+        request_id = (
+            exc.headers.get("x-resend-id")
+            or exc.headers.get("x-request-id")
+            or exc.headers.get("cf-ray")
+            or "not provided"
+        )
     current_app.logger.error(
-        "Resend rejected email (HTTP %s; %s): %s",
+        "Resend rejected email (HTTP %s; %s; content-type=%s; body-bytes=%s; request-id=%s): %s",
         exc.code,
         str(error_name)[:80],
+        str(content_type)[:100],
+        len(body),
+        str(request_id)[:100],
         message[:500],
     )
 
