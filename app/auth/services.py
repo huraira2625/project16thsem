@@ -1,5 +1,6 @@
 import json
 import os
+import re
 from datetime import datetime, timezone
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
@@ -55,6 +56,27 @@ def verify_reset_token(token: str, max_age: int = 3600) -> User | None:
     return user
 
 
+def _log_resend_rejection(exc: HTTPError) -> None:
+    """Log Resend's diagnostic without exposing recipient addresses or links."""
+    try:
+        details = json.loads(exc.read().decode("utf-8", errors="replace"))
+    except (ValueError, OSError):
+        details = {}
+
+    error_name = details.get("name") or details.get("type") or "unknown_error"
+    message = details.get("message") or "No diagnostic message returned."
+    # Avoid putting personal addresses, URLs, or long token-like values in logs.
+    message = re.sub(r"[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}", "[email]", str(message), flags=re.I)
+    message = re.sub(r"https?://\S+", "[url]", message)
+    message = re.sub(r"\b[A-Za-z0-9_-]{40,}\b", "[redacted]", message)
+    current_app.logger.error(
+        "Resend rejected email (HTTP %s; %s): %s",
+        exc.code,
+        str(error_name)[:80],
+        message[:500],
+    )
+
+
 def _send_email(to_email: str, subject: str, html: str) -> bool:
     """Send an email through Resend. Never log API credentials or message links."""
     api_key = os.environ.get("RESEND_API_KEY")
@@ -85,7 +107,7 @@ def _send_email(to_email: str, subject: str, html: str) -> bool:
                 return True
             current_app.logger.error("Resend returned HTTP status %s.", response.status)
     except HTTPError as exc:
-        current_app.logger.error("Resend rejected email with HTTP status %s.", exc.code)
+        _log_resend_rejection(exc)
     except (URLError, TimeoutError, OSError) as exc:
         current_app.logger.error("Email delivery request failed: %s", type(exc).__name__)
     return False
