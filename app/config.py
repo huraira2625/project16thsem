@@ -7,10 +7,24 @@ def _is_vercel() -> bool:
     return bool(os.environ.get("VERCEL") or os.environ.get("VERCEL_ENV"))
 
 
+def _required_secret(name: str, development_default: str) -> str:
+    value = os.environ.get(name)
+    if value:
+        return value
+    if _is_vercel():
+        raise RuntimeError(
+            f"{name} must be configured in the Vercel project environment."
+        )
+    return development_default
+
+
 def _normalize_db_url(url: str | None) -> str:
     if not url:
         if _is_vercel():
-            return "sqlite:////tmp/dev_auth.db"
+            raise RuntimeError(
+                "DATABASE_URL must point to a managed, persistent database on Vercel. "
+                "Serverless function filesystems are not durable database storage."
+            )
         return f"sqlite:///{os.path.join(BASE_DIR, 'instance', 'dev_auth.db')}"
     if url.startswith("postgres://"):
         return url.replace("postgres://", "postgresql://", 1)
@@ -25,10 +39,16 @@ def _env_bool(name: str, default: bool = False) -> bool:
 
 
 class Config:
-    SECRET_KEY = os.environ.get("SECRET_KEY", "dev-only-change-in-production")
-    SECURITY_PASSWORD_SALT = os.environ.get(
-        "SECURITY_PASSWORD_SALT", "email-verification-salt"
+    SECRET_KEY = _required_secret("SECRET_KEY", "local-development-secret-change-me")
+    SECURITY_PASSWORD_SALT = _required_secret(
+        "SECURITY_PASSWORD_SALT", "local-development-email-salt-change-me"
     )
+
+    # Email links must use a configured trusted origin, never the incoming Host header.
+    PUBLIC_APP_URL = os.environ.get(
+        "PUBLIC_APP_URL",
+        "https://project16thsem.vercel.app" if _is_vercel() else "http://localhost:5000",
+    ).rstrip("/")
 
     SQLALCHEMY_DATABASE_URI = _normalize_db_url(os.environ.get("DATABASE_URL"))
     SQLALCHEMY_TRACK_MODIFICATIONS = False
