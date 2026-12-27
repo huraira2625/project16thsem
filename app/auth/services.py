@@ -2,6 +2,8 @@ import json
 import os
 import re
 from datetime import datetime, timezone
+from html import escape
+from urllib.parse import urljoin
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
@@ -143,9 +145,16 @@ def _send_email(to_email: str, subject: str, html: str) -> bool:
     return False
 
 
+def _absolute_email_url(endpoint: str, **values: str) -> str:
+    """Build email links from the configured trusted app URL, never the request Host."""
+    path = url_for(endpoint, _external=False, **values)
+    base_url = current_app.config["PUBLIC_APP_URL"].rstrip("/") + "/"
+    return urljoin(base_url, path.lstrip("/"))
+
+
 def send_verification_email(user: User) -> bool:
     token = generate_email_token(user.email)
-    link = url_for("auth.verify_email", token=token, _external=True)
+    link = escape(_absolute_email_url("auth.verify_email", token=token), quote=True)
     html = (
         "<p>Thanks for registering.</p>"
         "<p>Please verify your email address by clicking the link below:</p>"
@@ -158,7 +167,7 @@ def send_verification_email(user: User) -> bool:
 
 def send_reset_email(user: User) -> bool:
     token = generate_reset_token(user)
-    link = url_for("auth.reset_password", token=token, _external=True)
+    link = escape(_absolute_email_url("auth.reset_password", token=token), quote=True)
     html = (
         "<p>A password reset was requested for your account.</p>"
         f'<p><a href="{link}">Reset my password</a></p>'
