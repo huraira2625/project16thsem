@@ -1,4 +1,9 @@
+import json
+import os
 from datetime import datetime, timezone
+from urllib.error import HTTPError, URLError
+from urllib.request import Request, urlopen
+
 from flask import current_app, url_for
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 from ..extensions import db
@@ -50,20 +55,65 @@ def verify_reset_token(token: str, max_age: int = 3600) -> User | None:
     return user
 
 
-def send_verification_email(user: User) -> str:
-    """Build a verification URL; delivery must be handled by an email provider."""
+def _send_email(to_email: str, subject: str, html: str) -> bool:
+    """Send an email through Resend. Never log API credentials or message links."""
+    api_key = os.environ.get("RESEND_API_KEY")
+    from_email = os.environ.get("MAIL_FROM", "onboarding@resend.dev")
+    if not api_key:
+        current_app.logger.error("Email delivery unavailable: RESEND_API_KEY is not configured.")
+        return False
+
+    payload = {
+        "from": from_email,
+        "to": [to_email],
+        "subject": subject,
+        "html": html,
+    }
+    request = Request(
+        "https://api.resend.com/emails",
+        data=json.dumps(payload).encode("utf-8"),
+        headers={
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+        },
+        method="POST",
+    )
+    try:
+        with urlopen(request, timeout=10) as response:
+            if 200 <= response.status < 300:
+                current_app.logger.info("Email accepted by Resend.")
+                return True
+            current_app.logger.error("Resend returned HTTP status %s.", response.status)
+    except HTTPError as exc:
+        current_app.logger.error("Resend rejected email with HTTP status %s.", exc.code)
+    except (URLError, TimeoutError, OSError) as exc:
+        current_app.logger.error("Email delivery request failed: %s", type(exc).__name__)
+    return False
+
+
+def send_verification_email(user: User) -> bool:
     token = generate_email_token(user.email)
     link = url_for("auth.verify_email", token=token, _external=True)
-    current_app.logger.info("Verification email URL generated for user_id=%s", user.id)
-    return link
+    html = (
+        "<p>Thanks for registering.</p>"
+        "<p>Please verify your email address by clicking the link below:</p>"
+        f'<p><a href="{link}">Verify my email address</a></p>'
+        "<p>This link expires in 24 hours. If you did not create this account, "
+        "you can ignore this email.</p>"
+    )
+    return _send_email(user.email, "Verify your email address", html)
 
 
-def send_reset_email(user: User) -> str:
-    """Build a password-reset URL; delivery must be handled by an email provider."""
+def send_reset_email(user: User) -> bool:
     token = generate_reset_token(user)
     link = url_for("auth.reset_password", token=token, _external=True)
-    current_app.logger.info("Password-reset email URL generated for user_id=%s", user.id)
-    return link
+    html = (
+        "<p>A password reset was requested for your account.</p>"
+        f'<p><a href="{link}">Reset my password</a></p>'
+        "<p>This link expires in one hour. If you did not request this, "
+        "you can ignore this email.</p>"
+    )
+    return _send_email(user.email, "Reset your password", html)
 
 
 def record_login_attempt(user: User, status: str) -> None:
